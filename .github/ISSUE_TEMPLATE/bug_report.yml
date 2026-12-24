@@ -1,0 +1,31 @@
+name: Bug / 播放问题反馈
+description: 反馈 Popi 在播放、多服连接、代理或界面中的异常
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Popi 版本号
+      placeholder: 例如 v0.2.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 系统与显卡环境
+      placeholder: 例如 Windows 11 24H2 / RTX 4070 / 4K 120Hz HDR
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤与现象
+      placeholder: 描述你做了什么、预期是什么、实际发生了什么
+    validations:
+      required: true
+  - type: textarea
+    id: diag
+    attributes:
+      label: 脱敏诊断报告（推荐附上）
+      description: 在 Popi「设置 -> 诊断与隐私合规」点击「导出脱敏诊断报告」并粘贴关键片段或拖入 .txt 文件（已自动抹除域名、IP、用户名与片名）
