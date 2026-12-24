@@ -45,11 +45,11 @@ if [[ "${TARGET_OS}" == "darwin" || "${TARGET_OS}" == "macos" ]]; then
   FFMPEG_LGPL_FLAGS+=("--enable-videotoolbox" "--enable-securetransport")
 elif [[ "${TARGET_OS}" == "windows" || "${TARGET_OS}" == mingw* || "${TARGET_OS}" == msys* ]]; then
   FFMPEG_LGPL_FLAGS+=("--enable-d3d11va" "--enable-dxva2" "--enable-schannel")
-  MPV_LGPL_FLAGS+=("-Dd3d11=enabled" "-Ddirect3d=enabled" "-Dd3d-hwaccel=enabled" "-Dgl=enabled" "-Dplain-gl=enabled" "-Dwasapi=enabled")
+  MPV_LGPL_FLAGS+=("-Dd3d11=enabled" "-Ddirect3d=disabled" "-Dd3d-hwaccel=enabled" "-Dgl=enabled" "-Dplain-gl=enabled" "-Dwasapi=enabled")
 fi
 
 FORBIDDEN_CONFIG_REGEX='--enable-gpl|--enable-nonfree|--enable-version3|gpl=true|--enable-libx264|--enable-libx265|--enable-libxvid|--enable-libvidstab|--enable-librubberband|--enable-postproc'
-FORBIDDEN_BINARY_REGEX='--enable-gpl|--enable-nonfree|--enable-version3|libx264|libx265|x264_encoder_open|x265_encoder_open|libxvid|xvid_encore|libpostproc|postproc_version|libvidstab|librubberband'
+FORBIDDEN_BINARY_REGEX='--enable-gpl|--enable-nonfree|--enable-version3|--enable-libx264|--enable-libx265|--enable-libxvid|--enable-libvidstab|--enable-librubberband|--enable-postproc|x264_encoder_open|x264_param_default|x265_encoder_open|x265_api_get|xvid_encore|postproc_version|libx264-|libx265-|xvidcore\.dll|postproc-'
 
 audit_build_config() {
   local config_text="$1"

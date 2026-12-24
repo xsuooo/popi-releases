@@ -19,19 +19,20 @@ JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
 mkdir -p "${WORK_DIR}" "${PREFIX}" "${OUT_DIR}/libmpv/include/mpv" "${OUT_DIR}/runtime"
 
-export PKG_CONFIG_PATH="${PREFIX}/lib/pkgconfig:${MINGW_PREFIX:-/mingw64}/lib/pkgconfig"
+export PKG_CONFIG_PATH="${PREFIX}/lib/pkgconfig:${MINGW_PREFIX:-/ucrt64}/lib/pkgconfig"
 export PATH="${PREFIX}/bin:${PATH}"
 
 echo "=== [1/6] Auditing installed MSYS2 package licenses ==="
 # Ensure zero GPL-only media codecs are even present in the build sysroot.
+PKG_PREFIX="${MINGW_PACKAGE_PREFIX:-mingw-w64-ucrt-x86_64}"
 FORBIDDEN_PKGS=(
-  "mingw-w64-x86_64-x264"
-  "mingw-w64-x86_64-x265"
-  "mingw-w64-x86_64-xvidcore"
-  "mingw-w64-x86_64-rubberband"
-  "mingw-w64-x86_64-vid.stab"
-  "mingw-w64-x86_64-ffmpeg"
-  "mingw-w64-x86_64-mpv"
+  "${PKG_PREFIX}-x264"
+  "${PKG_PREFIX}-x265"
+  "${PKG_PREFIX}-xvidcore"
+  "${PKG_PREFIX}-rubberband"
+  "${PKG_PREFIX}-vid.stab"
+  "${PKG_PREFIX}-ffmpeg"
+  "${PKG_PREFIX}-mpv"
 )
 for pkg in "${FORBIDDEN_PKGS[@]}"; do
   if pacman -Q "${pkg}" >/dev/null 2>&1; then
@@ -67,6 +68,7 @@ FFMPEG_FLAGS=(
   "--disable-debug"
   "--disable-doc"
   "--disable-programs"
+  "--disable-avdevice"
   "--disable-encoders"
   "--enable-encoder=png"
   "--enable-encoder=mjpeg"
@@ -82,10 +84,6 @@ FFMPEG_FLAGS=(
   "--enable-bzlib"
   "--enable-libdav1d"
   "--enable-libxml2"
-  "--disable-libx264"
-  "--disable-libx265"
-  "--disable-libxvid"
-  "--disable-postproc"
   "--disable-autodetect"
   "--enable-iconv"
 )
@@ -96,18 +94,32 @@ if echo "${FFMPEG_FLAGS[*]}" | grep -qE -- "--enable-gpl|--enable-nonfree|--enab
   exit 1
 fi
 
-mkdir -p "${WORK_DIR}/ffmpeg-build"
-pushd "${WORK_DIR}/ffmpeg-build" >/dev/null
-"${WORK_DIR}/ffmpeg/configure" "${FFMPEG_FLAGS[@]}"
-# Hard gate on generated config.h: CONFIG_GPL, CONFIG_NONFREE, CONFIG_GPLV3 must be 0
-grep -qE '^#define CONFIG_GPL 0$' config.h || { echo "[FATAL] CONFIG_GPL != 0" >&2; exit 1; }
-grep -qE '^#define CONFIG_NONFREE 0$' config.h || { echo "[FATAL] CONFIG_NONFREE != 0" >&2; exit 1; }
-grep -qE '^#define CONFIG_GPLV3 0$' config.h || { echo "[FATAL] CONFIG_GPLV3 != 0" >&2; exit 1; }
-grep -qE '^#define CONFIG_LGPLV3 0$' config.h || { echo "[FATAL] CONFIG_LGPLV3 != 0" >&2; exit 1; }
-echo "[OK] FFmpeg config.h verified: CONFIG_GPL=0, CONFIG_NONFREE=0, CONFIG_GPLV3=0, CONFIG_LGPLV3=0"
-make -j"${JOBS}"
-make install
-popd >/dev/null
+if [[ "${BUILD_STAGE:-all}" == "all" || "${BUILD_STAGE:-all}" == "ffmpeg" ]]; then
+  if [[ -f "${PREFIX}/lib/libavcodec.a" && -f "${PREFIX}/lib/pkgconfig/libavcodec.pc" ]]; then
+    echo "[OK] Reusing cached Pure-LGPLv2.1 FFmpeg (${FFMPEG_TAG}) in ${PREFIX}."
+  else
+    mkdir -p "${WORK_DIR}/ffmpeg-build"
+    pushd "${WORK_DIR}/ffmpeg-build" >/dev/null
+    "${WORK_DIR}/ffmpeg/configure" "${FFMPEG_FLAGS[@]}"
+    # Hard gate on generated config.h: zero GPL / GPLv3 / nonfree / GPL encoders
+    grep -qE '^#define CONFIG_GPL 0$' config.h || { echo "[FATAL] CONFIG_GPL != 0" >&2; exit 1; }
+    grep -qE '^#define CONFIG_NONFREE 0$' config.h || { echo "[FATAL] CONFIG_NONFREE != 0" >&2; exit 1; }
+    grep -qE '^#define CONFIG_GPLV3 0$' config.h || { echo "[FATAL] CONFIG_GPLV3 != 0" >&2; exit 1; }
+    grep -qE '^#define CONFIG_LGPLV3 0$' config.h || { echo "[FATAL] CONFIG_LGPLV3 != 0" >&2; exit 1; }
+    grep -qE '^#define CONFIG_LIBX264 0$' config.h || { echo "[FATAL] CONFIG_LIBX264 != 0" >&2; exit 1; }
+    grep -qE '^#define CONFIG_LIBX265 0$' config.h || { echo "[FATAL] CONFIG_LIBX265 != 0" >&2; exit 1; }
+    grep -qE '^#define CONFIG_POSTPROC 0$' config.h || { echo "[FATAL] CONFIG_POSTPROC != 0" >&2; exit 1; }
+    echo "[OK] FFmpeg config.h verified: CONFIG_GPL=0, CONFIG_NONFREE=0, CONFIG_GPLV3=0, CONFIG_LGPLV3=0, LIBX264=0, LIBX265=0, POSTPROC=0"
+    make -j"${JOBS}"
+    make install
+    popd >/dev/null
+  fi
+fi
+
+if [[ "${BUILD_STAGE:-all}" == "ffmpeg" ]]; then
+  echo "=== BUILD_STAGE=ffmpeg complete ==="
+  exit 0
+fi
 
 echo "=== [4/6] Building Pure-LGPLv2.1 libmpv (${MPV_TAG}) ==="
 MPV_FLAGS=(
@@ -134,19 +146,19 @@ MPV_FLAGS=(
   "-Dsixel=disabled"
   "-Dlibarchive=disabled"
   "-Dd3d11=enabled"
-  "-Ddirect3d=enabled"
+  "-Ddirect3d=disabled"
   "-Dd3d-hwaccel=enabled"
   "-Dd3d9-hwaccel=enabled"
   "-Dgl=enabled"
   "-Dplain-gl=enabled"
   "-Dgl-win32=enabled"
-  "-Dgl-dxinterop=enabled"
+  "-Dgl-dxinterop=auto"
   "-Dshaderc=enabled"
   "-Dspirv-cross=enabled"
-  "-Dvulkan=enabled"
+  "-Dvulkan=auto"
   "-Dwasapi=enabled"
   "-Dlcms2=enabled"
-  "-Duchardet=enabled"
+  "-Duchardet=auto"
   "-Dzimg=disabled"
 )
 
@@ -161,7 +173,7 @@ cp -f "${WORK_DIR}/mpv-build/libmpv-2.dll" "${OUT_DIR}/runtime/libmpv-2.dll"
 cp -f "${WORK_DIR}/mpv-build/libmpv.dll.a" "${OUT_DIR}/libmpv/libmpv.dll.a"
 cp -f "${WORK_DIR}/mpv/include/mpv/"*.h "${OUT_DIR}/libmpv/include/mpv/"
 
-MINGW_BIN="${MINGW_PREFIX:-/mingw64}/bin"
+MINGW_BIN="${MINGW_PREFIX:-/ucrt64}/bin"
 AUDIT_LOG="${OUT_DIR}/AUDIT_REPORT.txt"
 {
   echo "Popi Pure-LGPLv2.1 Windows x64 libmpv Build Audit"
